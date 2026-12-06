@@ -2,16 +2,37 @@
   {
     "name": "tipo_papel",
     "tipo": "select",
-    "label": "Tipo de papel * ",
-    "opciones": ["OBRA 80 GRS", "FOTOGRÁFICO 115 GRS", "FOTOGRÁFICO 180 GRS", "BLUEBACK"],
+    "label": "Tipo de ploteo *",
+    "opciones": [
+      "OBRA 80 GRS",
+      "FOTOGRÁFICO 115 GRS",
+      "FOTOGRÁFICO 180 GRS",
+      "BLUEBACK",
+      "DTF"
+    ],
     "required": true
   },
   {
     "name": "medida",
     "tipo": "select",
     "label": "Medida * ",
-    "opciones": ["A2", "A1", "A0", "OTRA"],
-    "required": true
+    "opciones": [
+      "A2",
+      "A1",
+      "A0",
+      "OTRA"
+    ],
+    "required": true,
+    "optionsDependOn": "tipo_papel",
+    "opcionesPorValor": {
+      "DTF": [
+        "28X30 CM",
+        "28X40 CM",
+        "28X60 CM",
+        "28X100 CM",
+        "OTRA"
+      ]
+    }
   },
   {
     "name": "medida_personalizada",
@@ -31,6 +52,6 @@
     "name": "informacion_adicional",
     "tipo": "text",
     "label": "Información adicional",
-    "placeholder": "Ej: Que cada lona tenga dos bolsillos"
+    "placeholder": "Ej: Indicaciones para la impresión"
   }
 ]

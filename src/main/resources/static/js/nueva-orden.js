@@ -3,6 +3,13 @@ let itemsProductoIniciales = document.querySelectorAll('.item-producto');
 let indiceActualItem = itemsProductoIniciales.length > 0 ? (itemsProductoIniciales.length - 1) : 0;
 const ID_PRODUCTO_BIROMES = 25;
 const PRECIO_DISENIO_BIROMES = 6500;
+const ID_PRODUCTO_PLOTTER = 36;
+const PRECIOS_DISENIO_DTF = {
+    '28X30 CM': 3800,
+    '28X40 CM': 5000,
+    '28X60 CM': 9500,
+    '28X100 CM': 15000
+};
 
 // --- 1. INICIALIZACIÓN Y CARGA ---
 
@@ -27,6 +34,8 @@ function seleccionarProducto(productoId) {
 function inicializarLogicaItem(indiceItem) {
     const item = document.querySelector(`.item-producto[data-index="${indiceItem}"]`);
     if (!item) return;
+
+    actualizarOpcionesDependientes(item);
 
     // 1. Mostrar campos dependientes
     item.querySelectorAll('.bloque-campo[data-depends-on]').forEach(bloque => {
@@ -62,6 +71,8 @@ function inicializarLogicaItem(indiceItem) {
             const match = target.name.match(/detalles\[(.*?)\]/);
             if (match) {
                 const nombreCampo = match[1];
+                actualizarOpcionesDependientes(item);
+                if (nombreCampo === 'tipo_papel' || nombreCampo === 'medida') recalcular();
                 let valorActual = target.type === 'checkbox' ? (target.checked ? "on" : "off") : target.value;
 
                 item.querySelectorAll(`[data-depends-on="${nombreCampo}"]`).forEach(bloque => {
@@ -89,12 +100,49 @@ function inicializarLogicaItem(indiceItem) {
     });
 }
 
+// Mantiene el mismo nombre de campo para el catálogo y las órdenes existentes.
+function actualizarOpcionesDependientes(item) {
+    item.querySelectorAll('[data-options-depend-on]').forEach(grupo => {
+        const origen = grupo.dataset.optionsDependOn;
+        const valor = item.querySelector(`[name*="detalles[${origen}]"]:checked`)?.value;
+        const opciones = Array.from(grupo.querySelectorAll('.opcion-boton-custom'));
+        const tieneGrupo = opciones.some(opcion => opcion.dataset.optionFor === valor);
+        const seleccionado = grupo.querySelector('input:checked')?.value;
+        opciones.forEach(opcion => {
+            const visible = tieneGrupo ? opcion.dataset.optionFor === valor : !opcion.dataset.optionFor;
+            const input = opcion.querySelector('input');
+            opcion.style.display = visible ? '' : 'none';
+            input.disabled = !visible;
+            input.checked = visible && input.value === seleccionado;
+        });
+        const campo = grupo.querySelector('input').name.match(/detalles\[(.*?)\]/)[1];
+        const valorActivo = grupo.querySelector('input:checked')?.value;
+        item.querySelectorAll(`[data-depends-on="${campo}"]`).forEach(bloque => {
+            const visible = bloque.dataset.showIf === valorActivo;
+            bloque.style.display = visible ? 'block' : 'none';
+            bloque.querySelectorAll('input').forEach(input => {
+                input.disabled = !visible;
+                if (!visible) input.value = '';
+            });
+        });
+    });
+}
+
 function correspondeDisenioBirome(item) {
     const productoId = parseInt(document.getElementById('currentProductoId')?.value);
     if (productoId !== ID_PRODUCTO_BIROMES) return false;
 
     const objetoASublimar = item.querySelector('[name*="detalles[objeto_a_sublimar]"]:checked')?.value || "";
     return objetoASublimar.toUpperCase() === "BIROME";
+}
+
+function obtenerPrecioDisenioDtf(item) {
+    const productoId = parseInt(document.getElementById('currentProductoId')?.value);
+    if (productoId !== ID_PRODUCTO_PLOTTER) return null;
+    const tipo = item.querySelector('[name*="detalles[tipo_papel]"]:checked')?.value;
+    if (tipo !== 'DTF') return null;
+    const medida = item.querySelector('[name*="detalles[medida]"]:checked')?.value;
+    return PRECIOS_DISENIO_DTF[medida] ?? null;
 }
 
 function mostrarModalValidacion(mensaje) {
@@ -237,6 +285,7 @@ function buscarPrecioCatalogo(indiceItem) {
 
     // Capturamos los campos dinámicos
     item.querySelectorAll('.input-dinamico').forEach(input => {
+        if (input.disabled) return;
         const match = input.name.match(/detalles\[(.*?)\]/);
         if (!match) return;
 
@@ -354,17 +403,21 @@ function recalcular() {
 
         const tieneAdicionalDisenio = checkDisenio && checkDisenio.checked;
         const esDisenioBirome = correspondeDisenioBirome(item);
-        const precioDisenioAplicable = esDisenioBirome ? PRECIO_DISENIO_BIROMES : precioDisenioBase;
+        const precioDtf = obtenerPrecioDisenioDtf(item);
+        const tienePrecioFijo = esDisenioBirome || precioDtf !== null;
+        const precioDisenioAplicable = esDisenioBirome ? PRECIO_DISENIO_BIROMES : (precioDtf ?? precioDisenioBase);
 
         if (inputDisenio && tieneAdicionalDisenio) {
-            inputDisenio.readOnly = esDisenioBirome;
-            if (document.activeElement !== inputDisenio && (esDisenioBirome || parseFloat(inputDisenio.value) === 0 || !inputDisenio.value)) {
+            const salioDeDtf = inputDisenio.dataset.precioDtf === 'true' && precioDtf === null;
+            inputDisenio.readOnly = tienePrecioFijo;
+            if (tienePrecioFijo || salioDeDtf || (document.activeElement !== inputDisenio && (parseFloat(inputDisenio.value) === 0 || !inputDisenio.value))) {
                 inputDisenio.value = Math.ceil(precioDisenioAplicable);
             }
         } else if (inputDisenio) {
             inputDisenio.value = 0;
             inputDisenio.readOnly = true;
         }
+        if (inputDisenio) inputDisenio.dataset.precioDtf = String(precioDtf !== null);
 
         sumaProductos += precioProducto;
         sumaDisenios += parseFloat(inputDisenio?.value) || 0;

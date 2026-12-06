@@ -266,7 +266,8 @@
                                th:placeholder="${campo['placeholder']}"
                                th:value="${mapaDetalles != null ? mapaDetalles[campo['name']] : ''}">
 
-                        <div th:case="'select'" class="d-flex flex-wrap gap-2 p-1">
+                        <div th:case="'select'" class="d-flex flex-wrap gap-2 p-1"
+                             th:data-options-depend-on="${campo['optionsDependOn']}">
                             <div th:each="opt : ${campo['opciones']}" class="opcion-boton-custom">
                                 <input type="radio" class="btn-check input-dinamico shadow-none"
                                        th:name="'items[' + ${index} + '].detalles[' + ${campo['name']} + ']'"
@@ -279,6 +280,22 @@
                                        th:text="${opt}">
                                 </label>
                             </div>
+                            <th:block th:if="${campo['opcionesPorValor'] != null}">
+                                <th:block th:each="grupo : ${campo['opcionesPorValor']}">
+                                    <div th:each="opt : ${grupo.value}" class="opcion-boton-custom"
+                                         th:data-option-for="${grupo.key}" style="display: none;">
+                                        <input type="radio" class="btn-check input-dinamico shadow-none"
+                                               th:name="'items[' + ${index} + '].detalles[' + ${campo['name']} + ']'"
+                                               th:id="'radio-' + ${index} + '-' + ${campo['name']} + '-' + ${grupo.key} + '-' + ${opt}"
+                                               th:value="${opt}"
+                                               th:checked="${mapaDetalles != null && mapaDetalles[campo['name']] == opt}"
+                                               autocomplete="off" disabled>
+                                        <label class="fw-bold btn btn-outline-secondary w-100 text-uppercase fw-semibold btn-custom-radio"
+                                               th:for="'radio-' + ${index} + '-' + ${campo['name']} + '-' + ${grupo.key} + '-' + ${opt}"
+                                               th:text="${opt}"></label>
+                                    </div>
+                                </th:block>
+                            </th:block>
                         </div>
 
                         <div th:case="'checkbox'" class="form-check">
