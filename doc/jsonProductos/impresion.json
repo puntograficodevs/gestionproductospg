@@ -1,10 +1,5 @@
 [
   {
-    "name": "es_anillado",
-    "tipo": "checkbox",
-    "label": "¿Con anillado?"
-  },
-  {
     "name": "tipo_color",
     "tipo": "select",
     "label": "Tipo de color * ",
@@ -64,6 +59,19 @@
     "label": "Cantidad de páginas *",
     "placeholder": "Ej: 200",
     "required": true
+  },
+  {
+    "name": "es_anillado",
+    "tipo": "checkbox",
+    "label": "¿Con anillado?"
+  },
+  {
+    "name": "tipo_anillado",
+    "tipo": "select",
+    "label": "Tipo de anillado",
+    "opciones": ["COMÚN", "DE COLOR"],
+    "dependsOn": "es_anillado",
+    "showIf": "on"
   }
 ]
 

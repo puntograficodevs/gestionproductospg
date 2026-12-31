@@ -242,7 +242,8 @@
             <div class="row contenedor-dinamico-item"
                  th:with="mapaDetalles=${orden.id != null && orden.items != null && orden.items.size() > index ? orden.items[index].getDetallesMap() : null}">
 
-                <div th:each="campo : ${campos}" class="col-md-12 mb-3 bloque-campo"
+                <div th:each="campo : ${campos}" class="mb-3 bloque-campo"
+                     th:classappend="${campo['columnas'] != null ? 'col-md-' + campo['columnas'] : 'col-md-12'}"
                      th:if="${producto.id != 34 or
                         (campo.name != 'escuela' and
                          campo.name != 'docente' and
@@ -263,8 +264,18 @@
 
                         <input th:case="'number'" type="number" class="form-control input-dinamico"
                                th:name="'items[' + ${index} + '].detalles[' + ${campo['name']} + ']'"
+                               th:min="${campo['min']}"
+                               th:step="${campo['step']}"
                                th:placeholder="${campo['placeholder']}"
                                th:value="${mapaDetalles != null ? mapaDetalles[campo['name']] : ''}">
+
+                        <div th:case="'precio_referencia'">
+                            <input type="number" class="form-control precio-referencia" value="0" readonly
+                                   th:aria-label="${campo['label']}"
+                                   th:data-cantidad-campo="${campo['cantidadCampo']}"
+                                   th:data-precio-por-unidad="${campo['precioPorUnidad']}">
+                            <small class="form-text text-muted" th:text="${campo['leyenda']}"></small>
+                        </div>
 
                         <div th:case="'select'" class="d-flex flex-wrap gap-2 p-1"
                              th:data-options-depend-on="${campo['optionsDependOn']}">
@@ -300,9 +311,10 @@
 
                         <div th:case="'checkbox'" class="form-check">
                             <input type="checkbox" class="form-check-input input-dinamico"
+                                   th:id="'checkbox-' + ${index} + '-' + ${campo['name']}"
                                    th:name="'items[' + ${index} + '].detalles[' + ${campo['name']} + ']'"
                                    th:checked="${mapaDetalles != null && mapaDetalles[campo['name']] == 'on'}">
-                            <label class="fw-bold form-check-label" th:text="${campo['label']}"></label>
+                            <label class="fw-bold form-check-label" th:for="'checkbox-' + ${index} + '-' + ${campo['name']}" th:text="${campo['label']}"></label>
                         </div>
 
                         <div th:case="'checkbox_group'" class="d-flex flex-wrap gap-2 p-1">
@@ -358,6 +370,9 @@
                     <input type="number" class="form-control input-precio-item" placeholder="0"
                            th:name="'items[' + ${index} + '].precioUnitario'"
                            th:value="${orden.id != null && orden.items.size() > index ? orden.items[index].precioUnitario : ''}" required>
+                    <small class="form-text text-muted aviso-anillado-manual" hidden>
+                        El anillado de color no tiene tarifa para esta cantidad de hojas. Ingresá el precio total del producto (impresión + anillado).
+                    </small>
                 </div>
             </div>
 

@@ -37,20 +37,12 @@ function inicializarLogicaItem(indiceItem) {
 
     actualizarOpcionesDependientes(item);
 
-    // 1. Mostrar campos dependientes
-    item.querySelectorAll('.bloque-campo[data-depends-on]').forEach(bloque => {
-        const dependeDe = bloque.getAttribute('data-depends-on');
-        const valorRequerido = bloque.getAttribute('data-show-if');
-        const inputOrigen = item.querySelector(`[name*="detalles[${dependeDe}]"]:checked`) ||
-                            item.querySelector(`[name*="detalles[${dependeDe}]"]`);
-
-        if (inputOrigen) {
-            const valorActual = inputOrigen.type === 'checkbox' ? (inputOrigen.checked ? "on" : "off") : inputOrigen.value;
-            if (String(valorActual) === String(valorRequerido)) bloque.style.display = 'block';
-        }
-    });
+    // 1. Mostrar campos dependientes, incluyendo sus dependencias encadenadas.
+    actualizarVisibilidadCampos(item);
+    actualizarPreciosReferencia(item);
 
     manejarLogicaCantidadDinamica(indiceItem);
+    actualizarTipoAnillado(item);
 
     // 2. Listeners de Diseño
     const inputDisenio = item.querySelector('.input-disenio-item');
@@ -65,6 +57,10 @@ function inicializarLogicaItem(indiceItem) {
     // 3. Listener principal de inputs
     item.addEventListener('input', (evento) => {
         const target = evento.target;
+        if (target.classList.contains('input-dinamico') || target.classList.contains('input-cantidad-real')) {
+            // Una respuesta anterior no debe reemplazar el precio de la selección actual.
+            item.consultaPrecioVersion = (item.consultaPrecioVersion || 0) + 1;
+        }
 
         // Si cambia un campo de "detalles" (ej: Modelo de Sello)
         if (target.classList.contains('input-dinamico')) {
@@ -73,15 +69,12 @@ function inicializarLogicaItem(indiceItem) {
                 const nombreCampo = match[1];
                 actualizarOpcionesDependientes(item);
                 if (nombreCampo === 'tipo_papel' || nombreCampo === 'medida') recalcular();
-                let valorActual = target.type === 'checkbox' ? (target.checked ? "on" : "off") : target.value;
-
-                item.querySelectorAll(`[data-depends-on="${nombreCampo}"]`).forEach(bloque => {
-                    const valorRequerido = bloque.getAttribute('data-show-if');
-                    bloque.style.display = (String(valorActual) === String(valorRequerido)) ? 'block' : 'none';
-                });
+                actualizarVisibilidadCampos(item);
+                actualizarPreciosReferencia(item);
 
                 if (nombreCampo === 'cantidad_producto') manejarLogicaCantidadDinamica(indiceItem);
                 if (nombreCampo === 'objeto_a_sublimar') recalcular();
+                actualizarTipoAnillado(item);
                 debounceBuscarPrecio(indiceItem);
             }
         }
@@ -97,6 +90,36 @@ function inicializarLogicaItem(indiceItem) {
             }
             recalcular();
         }
+    });
+}
+
+function campoDependienteVisible(item, bloque, visitados = new Set()) {
+    const dependeDe = bloque?.dataset.dependsOn;
+    if (!dependeDe) return true;
+    if (visitados.has(bloque)) return false;
+    visitados.add(bloque);
+    const selector = `[name*="detalles[${dependeDe}]"]`;
+    const origen = item.querySelector(`${selector}:checked`) || item.querySelector(selector);
+    if (!origen || origen.disabled || (origen.type === 'radio' && !origen.checked)) return false;
+    const valor = origen.type === 'checkbox' ? (origen.checked ? 'on' : 'off') : origen.value;
+    return String(valor) === bloque.dataset.showIf &&
+        campoDependienteVisible(item, origen.closest('.bloque-campo'), visitados);
+}
+
+function actualizarVisibilidadCampos(item) {
+    item.querySelectorAll('.bloque-campo[data-depends-on]').forEach(bloque => {
+        bloque.style.display = campoDependienteVisible(item, bloque) ? 'block' : 'none';
+    });
+}
+
+// Importes informativos: no participan del catálogo, del precio del ítem ni del total.
+function actualizarPreciosReferencia(item) {
+    item.querySelectorAll('.precio-referencia').forEach(input => {
+        const cantidad = Number(item.querySelector(`[name*="detalles[${input.dataset.cantidadCampo}]"]`)?.value);
+        const precio = Number(input.dataset.precioPorUnidad);
+        const visible = campoDependienteVisible(item, input.closest('.bloque-campo'));
+        input.value = visible && Number.isInteger(cantidad) && cantidad > 0 && Number.isFinite(precio)
+            ? cantidad * precio : 0;
     });
 }
 
@@ -266,6 +289,8 @@ function eliminarItem(botonEliminar) {
 
 function buscarPrecioCatalogo(indiceItem) {
     const item = document.querySelector(`.item-producto[data-index="${indiceItem}"]`);
+    const versionConsulta = (item.consultaPrecioVersion || 0) + 1;
+    item.consultaPrecioVersion = versionConsulta;
     const inputProductoId = document.getElementById('currentProductoId');
     const inputPrecioItem = item.querySelector('.input-precio-item');
     const inputCantidadReal = item.querySelector('.input-cantidad-real');
@@ -282,6 +307,11 @@ function buscarPrecioCatalogo(indiceItem) {
     const esImpresion = nombreProducto.includes("impresion");
     const esSello = nombreProducto.includes("sellos madera") || nombreProducto.includes("sellos automaticos");
     let detalles = {};
+    actualizarTipoAnillado(item);
+    if (inputPrecioItem.dataset.anilladoManual === 'true') {
+        recalcular();
+        return;
+    }
 
     // Capturamos los campos dinámicos
     item.querySelectorAll('.input-dinamico').forEach(input => {
@@ -316,13 +346,14 @@ function buscarPrecioCatalogo(indiceItem) {
 
     console.log("Enviando al catálogo:", detalles); // Mirá esto en F12
 
-    fetch('/api/catalogo/buscar-precio', {
+    return fetch('/api/catalogo/buscar-precio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ productoId: parseInt(inputProductoId.value), detalles: detalles })
     })
     .then(response => response.json())
     .then(precioRecibido => {
+        if (item.consultaPrecioVersion !== versionConsulta) return;
         // Si no hay precio (0), permitimos edición manual
         if (precioRecibido === 0) {
             inputPrecioItem.readOnly = false;
@@ -335,7 +366,7 @@ function buscarPrecioCatalogo(indiceItem) {
         if (esImpresion) {
             const paginas = parseInt(detalles["cantidad_paginas"]) || 1;
             const costoHojas = precioRecibido * paginas;
-            let costoAnillado = (detalles["es_anillado"] === true) ? calcularLogicaAnillado(paginas, detalles["tipo_faz"]) : 0;
+            let costoAnillado = (detalles["es_anillado"] === true) ? calcularLogicaAnillado(paginas, detalles["tipo_faz"], detalles["tipo_anillado"]) : 0;
             precioFinal = (costoHojas + costoAnillado) * cantidadFinal;
         } else if (esSello) {
             const quiereAlmohadilla = item.querySelector('[name*="detalles[agrega_almohadilla]"]')?.checked;
@@ -365,6 +396,7 @@ function buscarPrecioCatalogo(indiceItem) {
         recalcular();
     })
     .catch(error => {
+        if (item.consultaPrecioVersion !== versionConsulta) return;
         console.error("Error en catálogo:", error);
         inputPrecioItem.readOnly = false;
     });
@@ -480,16 +512,69 @@ function debounceBuscarPrecio(indiceItem) {
     debounceTimer = setTimeout(() => buscarPrecioCatalogo(indiceItem), 300);
 }
 
-function calcularLogicaAnillado(paginas, tipoFaz) {
-    let cantidadHojas = (tipoFaz === "DOBLE FAZ") ? Math.ceil(paginas / 2) : paginas;
+function cantidadHojasImpresion(paginas, tipoFaz) {
+    return tipoFaz === "DOBLE FAZ" ? Math.ceil(paginas / 2) : paginas;
+}
+
+function precioAnilladoColor(cantidadHojas) {
+    const escalas = [
+        { desde: 76, hasta: 90, precio: 4200 },
+        { desde: 126, hasta: 160, precio: 4900 },
+        { desde: 161, hasta: 175, precio: 5500 },
+        { desde: 176, hasta: 190, precio: 5900 }
+    ];
+    return escalas.find(escala => cantidadHojas >= escala.desde && cantidadHojas <= escala.hasta)?.precio || 0;
+}
+
+function actualizarTipoAnillado(item) {
+    const opciones = Array.from(item.querySelectorAll('[name*="detalles[tipo_anillado]"]'));
+    if (!opciones.length) return;
+
+    const conAnillado = item.querySelector('[name*="detalles[es_anillado]"]')?.checked === true;
+    const paginas = parseInt(item.querySelector('[name*="detalles[cantidad_paginas]"]')?.value) || 0;
+    const tipoFaz = item.querySelector('[name*="detalles[tipo_faz]"]:checked')?.value;
+
+    opciones.forEach(input => {
+        input.disabled = !conAnillado;
+        input.closest('.opcion-boton-custom').style.display = '';
+        if (input.disabled) input.checked = false;
+    });
+    if (conAnillado && !opciones.some(input => input.checked)) {
+        const comun = opciones.find(input => input.value === 'COMÚN');
+        if (comun) comun.checked = true;
+    }
+
+    const tipoAnillado = opciones.find(input => input.checked)?.value;
+    const requierePrecioManual = conAnillado &&
+        calcularLogicaAnillado(paginas, tipoFaz, tipoAnillado) === null;
+    const inputPrecio = item.querySelector('.input-precio-item');
+    if (inputPrecio) {
+        inputPrecio.dataset.anilladoManual = String(requierePrecioManual);
+        if (requierePrecioManual) {
+            // Evita presentar el precio automático anterior como si fuera el de color.
+            if (inputPrecio.readOnly) inputPrecio.value = '';
+            inputPrecio.readOnly = false;
+        }
+    }
+    const aviso = item.querySelector('.aviso-anillado-manual');
+    if (aviso) aviso.hidden = !requierePrecioManual;
+}
+
+function calcularLogicaAnillado(paginas, tipoFaz, tipoAnillado = 'COMÚN') {
+    const cantidadHojas = cantidadHojasImpresion(paginas, tipoFaz);
+    // Sin tarifa de color, el operador debe ingresar el precio; no usar la tabla común.
+    if (tipoAnillado === 'DE COLOR') return precioAnilladoColor(cantidadHojas) || null;
     if (cantidadHojas === 0) return 0;
     const escalas = [
-        { hasta: 20, precio: 1700 }, { hasta: 40, precio: 1900 }, { hasta: 60, precio: 2100 },
-        { hasta: 100, precio: 2300 }, { hasta: 150, precio: 2500 }, { hasta: 200, precio: 3100 },
-        { hasta: 300, precio: 3500 }, { hasta: 400, precio: 4300 }
+        { hasta: 25, precio: 1700 }, { hasta: 75, precio: 1900 }, { hasta: 90, precio: 2100 },
+        { hasta: 125, precio: 2300 }, { hasta: 160, precio: 2500 }, { hasta: 175, precio: 3100 },
+        { hasta: 190, precio: 3500 }, { hasta: 220, precio: 4300 }, { hasta: 280, precio: 4800 },
+        { hasta: 300, precio: 5300 }, { hasta: 320, precio: 5800 }, { hasta: 360, precio: 6300 },
+        { hasta: 430, precio: 6700 }
     ];
-    const cantidadAnillados = Math.ceil(cantidadHojas / 400);
-    const escala = escalas.find(escalaAnillado => Math.ceil(cantidadHojas / cantidadAnillados) <= escalaAnillado.hasta) || escalas[7];
+    const ultimaEscala = escalas[escalas.length - 1];
+    const cantidadAnillados = Math.ceil(cantidadHojas / ultimaEscala.hasta);
+    const escala = escalas.find(escalaAnillado => Math.ceil(cantidadHojas / cantidadAnillados) <= escalaAnillado.hasta) || ultimaEscala;
     return escala.precio * cantidadAnillados;
 }
 

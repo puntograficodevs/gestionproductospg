@@ -29,6 +29,36 @@
     "required": true
   },
   {
+    "name": "es_embellecedores",
+    "tipo": "checkbox",
+    "label": "¿Embellecedores?",
+    "columnas": 3,
+    "showIf": "PVC",
+    "dependsOn": "tipo_adicional_vinilo"
+  },
+  {
+    "name": "cantidad_embellecedores",
+    "tipo": "number",
+    "label": "Cantidad de embellecedores",
+    "columnas": 4,
+    "min": 1,
+    "step": 1,
+    "showIf": "on",
+    "dependsOn": "es_embellecedores",
+    "placeholder": "Ej: 4"
+  },
+  {
+    "name": "precio_embellecedores",
+    "tipo": "precio_referencia",
+    "label": "Precio de embellecedores ($)",
+    "columnas": 5,
+    "showIf": "on",
+    "dependsOn": "es_embellecedores",
+    "cantidadCampo": "cantidad_embellecedores",
+    "precioPorUnidad": 3450,
+    "leyenda": "No se suma automáticamente al precio del producto."
+  },
+  {
     "name": "terminacion",
     "tipo": "select",
     "label": "Terminación *",
